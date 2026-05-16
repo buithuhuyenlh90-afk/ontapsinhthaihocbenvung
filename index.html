@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ôn Tập Phát Triển Bền Vững - Sinh Học 12</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, serverTimestamp, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- CẤU HÌNH HỆ THỐNG ---
+        const TEACHER_PASSWORD = "123456"; // Mật khẩu truy cập bảng điểm
+        const GOOGLE_SHEET_URL = "";      // URL Google Apps Script (tùy chọn)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sustainable-dev-quiz-12';
+
+        // --- DỮ LIỆU CÂU HỎI (25 CÂU) ---
+        const questions = [
+            { id: 1, q: "Phát triển bền vững được hiểu là:", options: ["Sự phát triển nhằm thoả mãn các nhu cầu hiện tại của con người vẫn có thể tổn hại tới sự thoả mãn các nhu cầu của thế hệ tương lai.", "Sự phát triển nhằm thoả mãn các nhu cầu hiện tại của con người nhưng không tổn hại tới sự thoả mãn các nhu cầu của thế hệ tương lai.", "Sự phát triển dựa trên cơ sở khai thác môi trường tự nhiên không gây tác động xấu đến môi trường.", "Sự phát triển dựa hoàn toàn vào tự nhiên, khai thác ở mức tối đa nguồn tài nguyên đem lại hiệu quả cao về kinh tế."], correct: 1, explanation: "Định nghĩa chuẩn của PTBV là thỏa mãn nhu cầu hiện tại nhưng <u>không làm tổn hại</u> đến khả năng đáp ứng nhu cầu của các thế hệ tương lai." },
+            { id: 2, q: "Có bao nhiêu biện pháp sau đây góp phần bảo vệ đa dạng sinh học?\nI. Tích cực sử dụng các nguồn năng lượng tái tạo.\nII. Tăng cường sử dụng các phương tiện giao thông công cộng.\nIII. Bảo vệ rừng, tích cực chống xói mòn đất.\nIV. Tăng cường khai thác các nguồn dầu mỏ, khí đốt để phát triển kinh tế.", options: ["1", "2", "3", "4"], correct: 2, explanation: "Có 3 biện pháp đúng là I, II, III. Biện pháp IV sai vì làm cạn kiệt tài nguyên không tái sinh và gây ô nhiễm." },
+            { id: 3, q: "Có bao nhiêu biện pháp góp phần phát triển bền vững tài nguyên thiên nhiên?\nI. Duy trì đa dạng sinh học.\nII. Lấy đất rừng làm nương rẫy.\nIII. Khai thác và sử dụng hợp lí tài nguyên tái sinh.\nIV. Kiểm soát sự gia tăng dân số, tăng cường công tác giáo dục về bảo vệ môi trường.", options: ["1", "2", "3", "4"], correct: 2, explanation: "Có 3 biện pháp đúng: I, III, IV. Biện pháp II (phá rừng) là hành vi hủy hoại môi trường." },
+            { id: 4, q: "Hoạt động nào dưới đây của con người không nhằm giúp phát triển bền vững các hệ sinh thái?", options: ["Khai thác và sử dụng hợp lí các dạng tài nguyên có khả năng tái sinh.", "Bảo tồn đa dạng sinh học.", "Khai thác và sử dụng triệt để nguồn tài nguyên khoáng sản.", "Sử dụng biện pháp sinh học trong nông nghiệp."], correct: 2, explanation: "Khai thác <u>triệt để</u> tài nguyên khoáng sản sẽ dẫn đến cạn kiệt nguồn tài nguyên không tái sinh." },
+            { id: 5, q: "Để bảo vệ rừng và tài nguyên rừng, biện pháp cần làm là:", options: ["Không khai thác sử dụng nguồn lợi từ rừng nữa.", "Thành lập các khu bảo tồn thiên nhiên và các vườn quốc gia.", "Tăng cường khai thác nguồn thú rừng để bảo vệ cây.", "Phá bỏ các khu rừng già để trồng lại mới."], correct: 1, explanation: "Xây dựng khu bảo tồn và vườn quốc gia giúp bảo vệ tính đa dạng và nguyên vẹn của hệ sinh thái rừng." },
+            { id: 6, q: "Số phát biểu đúng về giải pháp PTBV tài nguyên:\n(1) Thỏa mãn nhu cầu hiện tại không ảnh hưởng tương lai.\n(2) Duy trì đa dạng sinh học, cân bằng hệ sinh thái.\n(3) Tái sử dụng, tái chế tài nguyên không tái tạo.\n(4) Kiểm soát gia tăng dân số, nâng cao chất lượng sống.", options: ["3", "2", "4", "1"], correct: 2, explanation: "Cả 4 phát biểu trên đều là các trụ cột và nguyên tắc của phát triển bền vững." },
+            { id: 7, q: "Biện pháp khắc phục suy thoái môi trường phù hợp là:\n(4) Phân loại, tái chế và tái sử dụng các loại rác thải.\n(5) Sử dụng các loài thiên địch trong bảo vệ mùa màng.", options: ["3", "4", "1", "2"], correct: 3, explanation: "Chỉ có (4) và (5) đúng. Hạn chế tài nguyên vĩnh cửu hay khai thác triệt để khoáng sản đều sai." },
+            { id: 8, q: "Có bao nhiêu hoạt động sau đây nhằm bảo vệ môi trường và sử dụng bền vững tài nguyên?\n(1) Cải tạo đất.\n(2) Bảo vệ loài tuyệt chủng.\n(3) Sử dụng thoải mái nguồn nước.\n(4) Giáo dục môi trường.\n(5) Khai thác hợp lí.", options: ["5", "4", "3", "2"], correct: 1, explanation: "Có 4 hoạt động đúng: (1), (2), (4), (5). Hoạt động (3) sai vì nước sạch cần được tiết kiệm." },
+            { id: 9, q: "Phát triển bền vững được tiến hành trên các phương diện:", options: ["Bền vững xã hội, kinh tế, tài nguyên.", "Bền vững môi trường, xã hội, dân cư.", "Bền vững xã hội, kinh tế, môi trường.", "Bền vững kinh tế, môi trường, văn hóa."], correct: 2, explanation: "Ba trụ cột chính là <u>Kinh tế - Xã hội - Môi trường</u>." },
+            { id: 10, q: "Định nghĩa PTBV đáp ứng nhu cầu hiện tại mà không làm tổn hại thế hệ tương lai gọi là:", options: ["Sự phát triển bền vững.", "Định hướng phát triển bền vững.", "Mục tiêu phát triển bền vững.", "Giải pháp phát triển bền vững."], correct: 0, explanation: "Đây là khái niệm cốt lõi của Sự phát triển bền vững." },
+            { id: 11, q: "Giải pháp của PTBV là các hoạt động nào?\nI. Khai thác hợp lí tài nguyên tái sinh.\nII. Bảo tồn đa dạng sinh học.", options: ["II và III", "I và II", "I và III", "III và IV"], correct: 1, explanation: "Các hoạt động I và II giúp duy trì nguồn lực cho tương lai." },
+            { id: 12, q: "Hoạt động nào KHÔNG làm gia tăng lượng khí CO2?", options: ["Sản xuất công nghiệp.", "Sản xuất nông nghiệp.", "Giao thông vận tải.", "Trồng rừng phủ xanh đồi trọc."], correct: 3, explanation: "Trồng rừng giúp hấp thụ CO2 từ khí quyển thông qua quá trình quang hợp." },
+            { id: 13, q: "Có bao nhiêu giải pháp nâng cao hiệu quả sử dụng hệ sinh thái đúng?\nI, III, IV.", options: ["4", "2", "3", "1"], correct: 2, explanation: "Có 3 giải pháp đúng. Khai thác triệt để tài nguyên (II) không phải giải pháp đúng." },
+            { id: 14, q: "Cần ngăn chặn bao nhiêu hành động để bảo tồn đa dạng sinh học?\n(1) Khai thác quá mức.\n(3) Săn bắt, buôn bán động vật hoang dã.\n(5) Sử dụng sản phẩm động vật quý hiếm.", options: ["2", "4", "3", "5"], correct: 2, explanation: "Cần ngăn chặn 3 hành vi (1), (3), (5) gây hại trực tiếp đến đa dạng sinh học." },
+            { id: 15, q: "Có bao nhiêu biện pháp bổ sung hàm lượng đạm trong đất?", options: ["1", "2", "3", "4"], correct: 3, explanation: "Cả 4 biện pháp (xen canh họ Đậu, phân vi sinh, phân đạm hóa học, phân hữu cơ) đều bổ sung đạm." },
+            { id: 16, q: "Biện pháp khắc phục ô nhiễm môi trường tập trung vào:", options: ["(1), (3), (5)", "(2), (3), (5)", "(3), (4), (5)", "(1), (2), (4)"], correct: 3, explanation: "Tập trung vào xử lý rác, quản lý chất thải và giáo dục ý thức." },
+            { id: 17, q: "Có bao nhiêu hình thức sử dụng bền vững tài nguyên thiên nhiên?\n(1), (3), (4), (6).", options: ["5", "4", "3", "2"], correct: 1, explanation: "Gồm: điện gió, trồng rừng, chống xói mòn và bảo vệ loài tuyệt chủng (4 biện pháp)." },
+            { id: 18, q: "Có bao nhiêu biện pháp cải tạo đất nông nghiệp?", options: ["1", "2", "3", "4"], correct: 3, explanation: "Tất cả 4 biện pháp (họ Đậu, vi sinh, khử chua/mặn, hữu cơ) đều giúp cải tạo đất." },
+            { id: 19, q: "Hoạt động có khả năng làm giảm tốc độ nóng lên toàn cầu?", options: ["2", "3", "4", "1"], correct: 1, explanation: "Có 3 hoạt động: (1) Trồng rừng, (4) Năng lượng mặt trời, (5) Điện gió." },
+            { id: 20, q: "Cần thực hiện bao nhiêu biện pháp để tăng năng suất cây trồng?", options: ["1", "3", "2", "4"], correct: 3, explanation: "Cả 4 biện pháp (tưới tiêu, bón phân, đúng thời vụ, giống mới) đều cần thiết." },
+            { id: 21, q: "Có bao nhiêu nguyên nhân chính dẫn đến hiệu ứng nhà kính?\n(2), (3), (4).", options: ["4", "2", "1", "3"], correct: 3, explanation: "Chặt phá rừng, đốt nhiên liệu hóa thạch và sản xuất nông nghiệp là các nguyên nhân chính." },
+            { id: 22, q: "Biện pháp bảo vệ và sử dụng bền vững tài nguyên rừng?\n(2), (3), (6).", options: ["1", "5", "3", "4"], correct: 2, explanation: "Trồng cây, khu bảo tồn và tránh đốt rừng là các biện pháp đúng." },
+            { id: 23, q: "Những biện pháp nào KHÔNG góp phần khắc phục ô nhiễm môi trường?", options: ["(1), (3), (5) và (6)", "(1), (3), (5) và (7)", "(2), (3), (5) và (6)", "(1), (4), (5) và (6)"], correct: 0, explanation: "Sử dụng hoocmon quá mức, phá rừng và tăng khai thác khoáng sản sẽ làm trầm trọng thêm ô nhiễm." },
+            { id: 24, q: "Có bao nhiêu hoạt động nâng cao hiệu quả sử dụng hệ sinh thái?", options: ["2", "3", "4", "5"], correct: 2, explanation: "Gồm 4 hoạt động: (1), (3), (4), (5). Các hoạt động (2) và (6) gây hại cho hệ sinh thái." },
+            { id: 25, q: "Hoạt động nào làm tăng nồng độ CO2 gây nên hiệu ứng nhà kính?", options: ["Năng lượng sạch.", "Trồng rừng.", "Vi sinh vật phân giải tự nhiên.", "Sử dụng nhiên liệu hoá thạch."], correct: 3, explanation: "Đốt nhiên liệu hóa thạch giải phóng lượng lớn CO2 tích tụ hàng triệu năm vào khí quyển." }
+        ];
+
+        // --- FIREBASE & LOGIC HỆ THỐNG ---
+        let currentQuestion = 0;
+        let score = 0;
+        let studentName = "";
+        let userAnswers = [];
+        let db, auth;
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) { console.error("Xác thực lỗi:", error); }
+        };
+
+        onAuthStateChanged(auth, (user) => { if (!user) initAuth(); });
+
+        // Giao diện: Bắt đầu bài làm
+        window.startQuiz = () => {
+            studentName = document.getElementById('student-name').value.trim();
+            if (!studentName) { alert("Vui lòng nhập họ và tên!"); return; }
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            showQuestion();
+        };
+
+        function showQuestion() {
+            const q = questions[currentQuestion];
+            document.getElementById('question-text').innerText = `Câu ${currentQuestion + 1}: ${q.q}`;
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = '';
+            document.getElementById('feedback-area').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "p-5 text-left text-lg md:text-xl bg-white border-2 border-emerald-100 rounded-2xl hover:border-emerald-400 hover:bg-emerald-50 transition-all shadow-sm";
+                btn.innerHTML = `<span class="font-bold text-emerald-600 mr-2">${String.fromCharCode(65 + idx)}.</span> ${opt}`;
+                btn.onclick = () => selectOption(idx);
+                grid.appendChild(btn);
+            });
+
+            document.getElementById('progress-text').innerText = `Câu ${currentQuestion + 1} / ${questions.length}`;
+            document.getElementById('progress-bar').style.width = `${((currentQuestion + 1) / questions.length) * 100}%`;
+        }
+
+        async function selectOption(idx) {
+            const q = questions[currentQuestion];
+            const buttons = document.getElementById('options-grid').querySelectorAll('button');
+            buttons.forEach(b => b.disabled = true);
+
+            const isCorrect = idx === q.correct;
+            if (isCorrect) {
+                score++;
+                buttons[idx].classList.add('border-green-500', 'bg-green-100');
+            } else {
+                buttons[idx].classList.add('border-red-500', 'bg-red-100');
+                buttons[q.correct].classList.add('border-green-500', 'bg-green-100');
+            }
+            
+            userAnswers.push({ q: currentQuestion + 1, correct: isCorrect, choice: String.fromCharCode(65 + idx) });
+            showFeedback(isCorrect, q.explanation);
+            document.getElementById('next-btn').classList.remove('hidden');
+
+            // Tự động nộp bài khi xong câu cuối
+            if (currentQuestion === questions.length - 1) {
+                await submitToCloud(true);
+            }
+        }
+
+        function showFeedback(isCorrect, explanation) {
+            const area = document.getElementById('feedback-area');
+            area.classList.remove('hidden');
+            const title = area.querySelector('h3');
+            title.innerHTML = isCorrect ? '<i class="fas fa-check-circle mr-2"></i> CHÍNH XÁC!' : '<i class="fas fa-times-circle mr-2"></i> SAI RỒI!';
+            title.className = `text-2xl font-bold ${isCorrect ? 'text-green-600' : 'text-red-600'} mb-2`;
+            document.getElementById('explanation-text').innerHTML = `<strong>Giải thích:</strong> ${explanation}`;
+        }
+
+        window.nextQuestion = () => {
+            currentQuestion++;
+            if (currentQuestion < questions.length) showQuestion();
+            else showResults();
+        };
+
+        function showResults() {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-score').innerText = `${score} / ${questions.length}`;
+            document.getElementById('final-name').innerText = studentName;
+        }
+
+        async function submitToCloud(isAuto = false) {
+            if (!auth.currentUser) await initAuth();
+            const payload = {
+                studentName: studentName,
+                score: score,
+                total: questions.length,
+                timestamp: serverTimestamp(),
+                userId: auth.currentUser?.uid || "anonymous"
+            };
+
+            try {
+                // 1. Lưu Firestore
+                const resultsPath = collection(db, 'artifacts', appId, 'public', 'data', 'quiz_results');
+                await addDoc(resultsPath, payload);
+                
+                // 2. Gửi Google Sheets (nếu cấu hình)
+                if (GOOGLE_SHEET_URL) {
+                    fetch(GOOGLE_SHEET_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+                }
+            } catch (error) { console.error("Lỗi nộp bài:", error); }
+        }
+
+        // --- QUẢN TRỊ VIÊN ---
+        window.openTeacherModal = () => {
+            document.getElementById('password-modal').classList.remove('hidden');
+            document.getElementById('teacher-password-input').focus();
+        };
+
+        window.closeTeacherModal = () => {
+            document.getElementById('password-modal').classList.add('hidden');
+            document.getElementById('teacher-password-input').value = "";
+        };
+
+        window.verifyTeacherPassword = async () => {
+            const input = document.getElementById('teacher-password-input');
+            if (input.value === TEACHER_PASSWORD) {
+                closeTeacherModal();
+                await loadTeacherDashboard();
+            } else {
+                alert("Mật khẩu không đúng!");
+                input.value = "";
+            }
+        };
+
+        async function loadTeacherDashboard() {
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('teacher-dashboard').classList.remove('hidden');
+            
+            const tbody = document.getElementById('results-body');
+            tbody.innerHTML = '<tr><td colspan="3" class="p-8 text-center text-gray-500 animate-pulse">Đang tải dữ liệu học sinh...</td></tr>';
+
+            try {
+                const resultsPath = collection(db, 'artifacts', appId, 'public', 'data', 'quiz_results');
+                const snapshot = await getDocs(resultsPath);
+                tbody.innerHTML = '';
+                
+                const data = snapshot.docs.map(doc => doc.data());
+                data.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+
+                if (data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="p-8 text-center">Chưa có ai làm bài.</td></tr>';
+                    return;
+                }
+
+                data.forEach(item => {
+                    const date = item.timestamp ? new Date(item.timestamp.seconds * 1000).toLocaleString('vi-VN') : 'N/A';
+                    tbody.innerHTML += `
+                        <tr class="border-b hover:bg-emerald-50 transition-colors">
+                            <td class="p-4 font-bold text-emerald-900">${item.studentName}</td>
+                            <td class="p-4 text-center font-bold text-emerald-600">${item.score}/${item.total}</td>
+                            <td class="p-4 text-right text-gray-500 text-sm">${date}</td>
+                        </tr>`;
+                });
+            } catch (e) { tbody.innerHTML = '<tr><td colspan="3" class="p-8 text-center text-red-500">Lỗi kết nối dữ liệu.</td></tr>'; }
+        }
+
+        window.closeTeacherPanel = () => {
+            document.getElementById('teacher-dashboard').classList.add('hidden');
+            document.getElementById('welcome-screen').classList.remove('hidden');
+        };
+
+        window.onload = initAuth;
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;600;700&display=swap');
+        body { font-family: 'Lexend', sans-serif; background: #f0fdf4; color: #064e3b; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        u { text-underline-offset: 4px; text-decoration-thickness: 2px; color: #059669; font-weight: bold; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-4 md:p-8">
+
+    <!-- Header -->
+    <header class="max-w-4xl w-full mx-auto flex justify-between items-center mb-8">
+        <div class="flex items-center space-x-3">
+            <div class="bg-emerald-600 p-3 rounded-2xl text-white shadow-lg">
+                <i class="fas fa-seedling text-2xl"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight">Học Tập 12</h1>
+                <p class="text-emerald-600 text-xs font-semibold uppercase tracking-widest">Phát triển bền vững</p>
+            </div>
+        </div>
+        <button onclick="openTeacherModal()" class="w-12 h-12 flex items-center justify-center rounded-2xl bg-white border-2 border-emerald-100 text-emerald-400 hover:text-emerald-600 transition-all shadow-sm">
+            <i class="fas fa-lock text-xl"></i>
+        </button>
+    </header>
+
+    <main class="max-w-4xl w-full mx-auto flex-grow flex flex-col justify-center">
+        
+        <!-- Welcome Screen -->
+        <div id="welcome-screen" class="glass-card rounded-[2.5rem] p-8 md:p-12 shadow-2xl text-center border-t-8 border-emerald-500">
+            <div class="mb-8">
+                <div class="w-32 h-32 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6 text-emerald-600 text-5xl">
+                    <i class="fas fa-globe-asia"></i>
+                </div>
+                <h2 class="text-4xl font-extrabold text-emerald-900 mb-4">Ôn Tập Sinh Học 12</h2>
+                <p class="text-xl text-emerald-700 italic">"Vì một tương lai bền vững của Trái Đất"</p>
+            </div>
+            
+            <div class="max-w-md mx-auto space-y-5">
+                <div class="relative">
+                    <i class="fas fa-user-edit absolute left-5 top-1/2 -translate-y-1/2 text-emerald-400 text-xl"></i>
+                    <input type="text" id="student-name" placeholder="Họ và tên học sinh..." 
+                        class="w-full pl-14 pr-6 py-5 rounded-2xl border-2 border-emerald-100 focus:border-emerald-500 outline-none text-xl transition-all shadow-inner">
+                </div>
+                <button onclick="startQuiz()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-5 rounded-2xl text-2xl transition-all shadow-lg flex items-center justify-center space-x-3 active:scale-95">
+                    <i class="fas fa-play-circle"></i><span>BẮT ĐẦU ÔN TẬP</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Quiz Screen -->
+        <div id="quiz-screen" class="hidden space-y-6">
+            <div class="flex items-center space-x-4 bg-white/50 p-2 rounded-full shadow-sm">
+                <div class="flex-grow bg-emerald-100 h-4 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="bg-emerald-500 h-full transition-all duration-500"></div>
+                </div>
+                <span id="progress-text" class="text-lg font-bold text-emerald-700 pr-2">1 / 25</span>
+            </div>
+
+            <div class="glass-card rounded-[2rem] p-8 shadow-xl border-b-4 border-emerald-200">
+                <div id="question-text" class="text-2xl md:text-3xl font-bold text-emerald-900 leading-tight mb-8"></div>
+                <div id="options-grid" class="grid grid-cols-1 gap-4"></div>
+            </div>
+
+            <div id="feedback-area" class="hidden glass-card rounded-3xl p-8 border-l-8 border-emerald-500 shadow-lg animate-fade-in">
+                <h3 class="text-2xl font-bold mb-2"></h3>
+                <p id="explanation-text" class="text-lg text-emerald-800 leading-relaxed"></p>
+            </div>
+
+            <button id="next-btn" onclick="nextQuestion()" class="hidden w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-5 rounded-2xl text-2xl shadow-lg flex items-center justify-center space-x-3 transition-all active:scale-95">
+                <span>CÂU TIẾP THEO</span><i class="fas fa-arrow-right"></i>
+            </button>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen" class="hidden glass-card rounded-[2.5rem] p-10 text-center shadow-2xl border-t-8 border-emerald-500">
+            <div class="text-8xl mb-8 text-yellow-500 drop-shadow-lg"><i class="fas fa-medal"></i></div>
+            <h2 class="text-4xl font-bold text-emerald-900 mb-2">Hoàn Thành Bài Tập!</h2>
+            <p class="text-xl text-emerald-700 mb-8 italic">Kết quả của <span id="final-name" class="font-bold text-emerald-900"></span> đã được lưu tự động.</p>
+            
+            <div class="bg-emerald-50 rounded-[2rem] p-8 mb-8 inline-block min-w-[300px] border-4 border-emerald-100">
+                <p class="text-lg text-emerald-600 uppercase font-black tracking-widest mb-2">Điểm đạt được</p>
+                <p id="final-score" class="text-8xl font-black text-emerald-600">0/25</p>
+            </div>
+            
+            <div>
+                <button onclick="location.reload()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-5 px-14 rounded-2xl text-2xl shadow-xl transition-all active:scale-95">LÀM LẠI BÀI TẬP</button>
+            </div>
+        </div>
+
+        <!-- Teacher Dashboard -->
+        <div id="teacher-dashboard" class="hidden glass-card rounded-3xl p-6 md:p-8 shadow-2xl border-t-8 border-blue-500 animate-in fade-in zoom-in duration-300">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-blue-900"><i class="fas fa-clipboard-list mr-2"></i>Bảng điểm học sinh</h2>
+                <button onclick="closeTeacherPanel()" class="text-gray-400 hover:text-red-500 text-2xl transition-colors"><i class="fas fa-times-circle"></i></button>
+            </div>
+            <div class="overflow-x-auto bg-white rounded-2xl shadow-inner max-h-[550px] overflow-y-auto border border-emerald-100">
+                <table class="w-full text-left">
+                    <thead class="bg-emerald-600 text-white sticky top-0">
+                        <tr>
+                            <th class="p-5">Học sinh</th>
+                            <th class="p-5 text-center">Kết quả</th>
+                            <th class="p-5 text-right">Ngày giờ nộp</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Password Modal -->
+    <div id="password-modal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-emerald-900/60 backdrop-blur-sm" onclick="closeTeacherModal()"></div>
+        <div class="relative glass-card w-full max-w-sm rounded-[2rem] p-8 shadow-2xl border-t-8 border-emerald-600">
+            <div class="text-center mb-8">
+                <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-emerald-900">Xác thực giáo viên</h3>
+                <p class="text-emerald-600/70 text-sm">Vui lòng nhập mật khẩu quản lý</p>
+            </div>
+            <div class="space-y-4">
+                <input type="password" id="teacher-password-input" placeholder="Mật khẩu..." 
+                    class="w-full px-6 py-5 rounded-2xl border-2 border-emerald-100 focus:border-emerald-500 outline-none text-center text-2xl tracking-[0.5em] transition-all"
+                    onkeydown="if(event.key === 'Enter') verifyTeacherPassword()">
+                <div class="flex gap-3">
+                    <button onclick="closeTeacherModal()" class="flex-1 py-4 rounded-xl bg-gray-100 text-gray-500 font-bold hover:bg-gray-200 transition-colors uppercase text-sm">Đóng</button>
+                    <button onclick="verifyTeacherPassword()" class="flex-[2] py-4 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-lg transition-colors uppercase text-sm">Xác nhận</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-8 text-center text-emerald-600/40 text-sm">
+        <p>© 2024 - Hệ thống ôn tập thông minh 12 - Thiết kế bởi Gemini</p>
+    </footer>
+
+</body>
+</html>
